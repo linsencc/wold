@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exploration Node Map Demo</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e2e;
+            color: #cdd6f4;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: #89b4fa;
+            margin-bottom: 5px;
+        }
+
+        .hud {
+            display: flex;
+            gap: 30px;
+            background-color: #313244;
+            padding: 15px 30px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 1px solid #45475a;
+        }
+
+        .stat {
+            font-size: 1.1em;
+            font-weight: bold;
+        }
+        
+        .stat-hp { color: #f38ba8; }
+        .stat-gold { color: #f9e2af; }
+        .stat-materials { color: #a6e3a1; }
+
+        .btn-extract {
+            background-color: #fab387;
+            color: #11111b;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn-extract:hover:not(:disabled) {
+            background-color: #eba0ac;
+        }
+
+        .btn-extract:disabled {
+            background-color: #585b70;
+            color: #a6adc8;
+            cursor: not-allowed;
+        }
+
+        .map-container {
+            position: relative;
+            width: 600px;
+            height: 700px;
+            background-color: #181825;
+            border-radius: 12px;
+            border: 2px solid #45475a;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .nodes-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+
+        .node {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background-color: #313244;
+            border: 3px solid #585b70;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 20px;
+            cursor: pointer;
+            transform: translate(-50%, -50%);
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+            user-select: none;
+        }
+
+        .node:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+        }
+
+        .node.active {
+            border-color: #a6e3a1;
+            box-shadow: 0 0 15px #a6e3a1;
+        }
+
+        .node.reachable {
+            border-color: #89dceb;
+            animation: pulse 2s infinite;
+        }
+
+        .node.completed {
+            background-color: #45475a;
+            border-color: #585b70;
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .node.unreachable {
+            opacity: 0.4;
+            cursor: not-allowed;
+            filter: grayscale(100%);
+        }
+
+        .node-combat { background-color: #2e3440; }
+        .node-elite { background-color: #3b222c; border-color: #f38ba8; }
+        .node-event { background-color: #2b3b42; border-color: #89b4fa; }
+        .node-camp { background-color: #3a3223; border-color: #f9e2af; }
+        .node-boss { background-color: #4c1d24; border-color: #f38ba8; width: 60px; height: 60px; font-size: 28px; }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(137, 220, 235, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(137, 220, 235, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(137, 220, 235, 0); }
+        }
+
+        .line {
+            stroke: #585b70;
+            stroke-width: 3;
+            transition: stroke 0.3s;
+        }
+
+        .line.active-path {
+            stroke: #a6e3a1;
+            stroke-width: 4;
+        }
+        
+        .line.reachable-path {
+            stroke: #89dceb;
+            stroke-dasharray: 5,5;
+            animation: dash 1s linear infinite;
+        }
+
+        @keyframes dash {
+            to { stroke-dashoffset: -10; }
+        }
+
+        .log-panel {
+            width: 600px;
+            height: 150px;
+            background-color: #11111b;
+            border: 1px solid #45475a;
+            border-radius: 12px;
+            margin-top: 20px;
+            padding: 15px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            border-bottom: 1px dashed #313244;
+            padding-bottom: 4px;
+        }
+        .log-info { color: #89b4fa; }
+        .log-combat { color: #f38ba8; }
+        .log-reward { color: #a6e3a1; }
+        .log-event { color: #cba6f7; }
+
+        /* Modal styling for events */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.8);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background-color: #313244;
+            padding: 30px;
+            border-radius: 12px;
+            border: 2px solid #89b4fa;
+            max-width: 400px;
+            text-align: center;
+        }
+
+        .modal h2 { margin-top: 0; color: #89b4fa; }
+        
+        .modal-btn {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            padding: 12px;
+            background-color: #45475a;
+            color: #cdd6f4;
+            border: 1px solid #585b70;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+        }
+
+        .modal-btn:hover { background-color: #585b70; }
+    </style>
+</head>
+<body>
+
+    <h1>Wold: Exploration Demo</h1>
+    <p>A simple proof-of-concept for the Node Map generation and traversal system.</p>
+
+    <div class="hud">
+        <div class="stat stat-hp">❤️ HP: <span id="val-hp">100</span>%</div>
+        <div class="stat stat-gold">🪙 Gold: <span id="val-gold">0</span></div>
+        <div class="stat stat-materials">🧱 Mats: <span id="val-mats">0</span></div>
+        <button class="btn-extract" id="btn-extract" disabled>🚁 Extract (Retreat)</button>
+    </div>
+
+    <div class="map-container">
+        <svg id="svg-layer"></svg>
+        <div class="nodes-layer" id="nodes-layer"></div>
+    </div>
+
+    <div class="log-panel" id="log-panel">
+        <div class="log-entry log-info">System: Entered Level 10 'Abandoned Factory'. Map generated. Select a starting node at the bottom.</div>
+    </div>
+
+    <!-- Event/Camp Modal -->
+    <div class="modal" id="action-modal">
+        <div class="modal-content">
+            <h2 id="modal-title">Event</h2>
+            <p id="modal-desc">Description goes here.</p>
+            <div id="modal-options"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- State ---
+        let player = { hp: 100, gold: 0, mats: 0 };
+        let mapData = [];
+        let currentNode = null; // null means hasn't started
+        let isGameOver = false;
+
+        const NODE_TYPES = {
+            COMBAT: { icon: '⚔️', class: 'node-combat', weight: 50 },
+            ELITE: { icon: '💀', class: 'node-elite', weight: 15 },
+            EVENT: { icon: '❓', class: 'node-event', weight: 20 },
+            CAMP: { icon: '⛺', class: 'node-camp', weight: 0 }, // Assigned specifically
+            BOSS: { icon: '👹', class: 'node-boss', weight: 0 }
+        };
+
+        const MAP_WIDTH = 600;
+        const MAP_HEIGHT = 700;
+        const LAYERS = 7; // 0 (bottom) to 6 (top)
+        
+        // --- Map Generation ---
+        function generateMap() {
+            let nodes = [];
+            let currentId = 0;
+
+            // Generate nodes per layer
+            for (let layer = 0; layer < LAYERS; layer++) {
+                let nodeCount = 1;
+                let layerY = MAP_HEIGHT - 60 - (layer * (MAP_HEIGHT - 120) / (LAYERS - 1));
+
+                if (layer === 0) nodeCount = 3; // Starting layer
+                else if (layer === LAYERS - 1) nodeCount = 1; // Boss layer
+                else if (layer === LAYERS - 2) nodeCount = 1; // Camp before boss
+                else nodeCount = Math.floor(Math.random() * 2) + 2; // 2 or 3 nodes for middle layers
+
+                let spacingX = MAP_WIDTH / (nodeCount + 1);
+
+                for (let i = 0; i < nodeCount; i++) {
+                    let type = getRandomType(layer);
+                    
+                    // Force overrides
+                    if (layer === LAYERS - 1) type = NODE_TYPES.BOSS;
+                    else if (layer === LAYERS - 2) type = NODE_TYPES.CAMP;
+                    else if (layer === 0) type = NODE_TYPES.COMBAT; // First layer always combat
+
+                    // Add jitter to X
+                    let jitterX = (Math.random() - 0.5) * 40;
+                    if (nodeCount === 1) jitterX = 0; // Center single nodes
+
+                    nodes.push({
+                        id: currentId++,
+                        layer: layer,
+                        x: (i + 1) * spacingX + jitterX,
+                        y: layerY,
+                        type: type,
+                        children: [] // IDs of nodes this connects TO (upwards)
+                    });
+                }
+            }
+
+            // Connect layers
+            for (let layer = 0; layer < LAYERS - 1; layer++) {
+                let currentLayerNodes = nodes.filter(n => n.layer === layer);
+                let nextLayerNodes = nodes.filter(n => n.layer === layer + 1);
+
+                // Ensure every node in current layer connects to at least one in next layer
+                currentLayerNodes.forEach(node => {
+                    // Simple heuristic: connect to the closest node above, maybe one more
+                    let sortedNext = [...nextLayerNodes].sort((a, b) => Math.abs(node.x - a.x) - Math.abs(node.x - b.x));
+                    node.children.push(sortedNext[0].id);
+                    
+                    // 30% chance to connect to a second node if available
+                    if (nextLayerNodes.length > 1 && Math.random() > 0.7) {
+                        if (!node.children.includes(sortedNext[1].id)) {
+                            node.children.push(sortedNext[1].id);
+                        }
+                    }
+                });
+
+                // Ensure every node in next layer is reachable from current layer
+                nextLayerNodes.forEach(nextNode => {
+                    let hasParent = currentLayerNodes.some(n => n.children.includes(nextNode.id));
+                    if (!hasParent) {
+                        let sortedCurrent = [...currentLayerNodes].sort((a, b) => Math.abs(nextNode.x - a.x) - Math.abs(nextNode.x - b.x));
+                        sortedCurrent[0].children.push(nextNode.id);
+                    }
+                });
+            }
+
+            return nodes;
+        }
+
+        function getRandomType(layer) {
+            if (layer < 2) {
+                // Early layers no elites
+                let roll = Math.random() * 70;
+                if (roll < 50) return NODE_TYPES.COMBAT;
+                return NODE_TYPES.EVENT;
+            }
+
+            let totalWeight = NODE_TYPES.COMBAT.weight + NODE_TYPES.ELITE.weight + NODE_TYPES.EVENT.weight;
+            let roll = Math.random() * totalWeight;
+            
+            if (roll < NODE_TYPES.COMBAT.weight) return NODE_TYPES.COMBAT;
+            if (roll < NODE_TYPES.COMBAT.weight + NODE_TYPES.ELITE.weight) return NODE_TYPES.ELITE;
+            return NODE_TYPES.EVENT;
+        }
+
+        // --- Render Map ---
+        function renderMap() {
+            const svg = document.getElementById('svg-layer');
+            const layer = document.getElementById('nodes-layer');
+            svg.innerHTML = '';
+            layer.innerHTML = '';
+
+            // Draw lines
+            mapData.forEach(node => {
+                node.children.forEach(childId => {
+                    const child = mapData.find(n => n.id === childId);
+                    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                    line.setAttribute('x1', node.x);
+                    line.setAttribute('y1', node.y);
+                    line.setAttribute('x2', child.x);
+                    line.setAttribute('y2', child.y);
+                    line.setAttribute('id', `line-${node.id}-${child.id}`);
+                    line.classList.add('line');
+                    svg.appendChild(line);
+                });
+            });
+
+            // Draw nodes
+            mapData.forEach(node => {
+                const el = document.createElement('div');
+                el.classList.add('node', node.type.class);
+                el.style.left = node.x + 'px';
+                el.style.top = node.y + 'px';
+                el.innerHTML = node.type.icon;
+                el.id = `node-${node.id}`;
+                el.title = `Layer ${node.layer + 1}`;
+                
+                el.addEventListener('click', () => handleNodeClick(node));
+                layer.appendChild(el);
+            });
+
+            updateNodeVisuals();
+        }
+
+        function updateNodeVisuals() {
+            mapData.forEach(node => {
+                const el = document.getElementById(`node-${node.id}`);
+                el.className = `node ${node.type.class}`; // reset
+
+                if (isGameOver) {
+                    el.classList.add('unreachable');
+                    return;
+                }
+
+                if (currentNode === null) {
+                    // Start of game, only layer 0 reachable
+                    if (node.layer === 0) el.classList.add('reachable');
+                    else el.classList.add('unreachable');
+                } else {
+                    if (node.id === currentNode.id) {
+                        el.classList.add('active');
+                    } else if (node.layer <= currentNode.layer) {
+                        el.classList.add('completed');
+                    } else if (currentNode.children.includes(node.id)) {
+                        el.classList.add('reachable');
+                    } else {
+                        el.classList.add('unreachable');
+                    }
+                }
+            });
+
+            // Update lines
+            if (currentNode !== null && !isGameOver) {
+                document.querySelectorAll('.line').forEach(l => {
+                    l.classList.remove('reachable-path');
+                    const [_, from, to] = l.id.split('-');
+                    if (parseInt(from) === currentNode.id) {
+                        l.classList.add('reachable-path');
+                    }
+                });
+            }
+        }
+
+        // --- Interaction ---
+        function handleNodeClick(node) {
+            if (isGameOver) return;
+            
+            // Check if reachable
+            let isReachable = false;
+            if (currentNode === null && node.layer === 0) isReachable = true;
+            if (currentNode !== null && currentNode.children.includes(node.id)) isReachable = true;
+
+            if (!isReachable) return;
+
+            // Mark path taken
+            if (currentNode !== null) {
+                const line = document.getElementById(`line-${currentNode.id}-${node.id}`);
+                if(line) {
+                    line.classList.remove('reachable-path');
+                    line.classList.add('active-path');
+                }
+            }
+
+            currentNode = node;
+            document.getElementById('btn-extract').disabled = false;
+            
+            resolveNode(node);
+            updateNodeVisuals();
+            updateHUD();
+        }
+
+        function resolveNode(node) {
+            if (node.type === NODE_TYPES.COMBAT) {
+                let dmg = Math.floor(Math.random() * 15) + 5;
+                let gold = Math.floor(Math.random() * 20) + 10;
+                applyDamage(dmg);
+                player.gold += gold;
+                log(`⚔️ Combat Won! Lost ${dmg}% HP. Gained ${gold} Gold.`, 'log-combat');
+                checkDeath();
+            } 
+            else if (node.type === NODE_TYPES.ELITE) {
+                let dmg = Math.floor(Math.random() * 30) + 15;
+                let gold = Math.floor(Math.random() * 50) + 30;
+                let mats = Math.floor(Math.random() * 3) + 1;
+                applyDamage(dmg);
+                player.gold += gold;
+                player.mats += mats;
+                log(`💀 Elite Defeated! Lost ${dmg}% HP. Gained ${gold} Gold, ${mats} Mats.`, 'log-combat');
+                checkDeath();
+            }
+            else if (node.type === NODE_TYPES.EVENT) {
+                document.getElementById('btn-extract').disabled = true; // disable until resolved
+                showEventModal();
+            }
+            else if (node.type === NODE_TYPES.CAMP) {
+                document.getElementById('btn-extract').disabled = true;
+                showCampModal();
+            }
+            else if (node.type === NODE_TYPES.BOSS) {
+                let dmg = Math.floor(Math.random() * 40) + 20;
+                applyDamage(dmg);
+                if (player.hp > 0) {
+                    player.gold += 200;
+                    player.mats += 10;
+                    log(`👹 BOSS DEFEATED! You survived and cleared the dungeon! Gained massive rewards.`, 'log-reward');
+                    endGame(true);
+                } else {
+                    checkDeath();
+                }
+            }
+        }
+
+        function applyDamage(amount) {
+            player.hp -= amount;
+            if (player.hp < 0) player.hp = 0;
+        }
+
+        function checkDeath() {
+            if (player.hp <= 0) {
+                log(`☠️ SQUAD WIPED OUT. Exploration failed. Only 30% of resources salvaged.`, 'log-combat');
+                player.gold = Math.floor(player.gold * 0.3);
+                player.mats = Math.floor(player.mats * 0.3);
+                updateHUD();
+                endGame(false);
+            }
+        }
+
+        function endGame(success) {
+            isGameOver = true;
+            document.getElementById('btn-extract').disabled = true;
+            updateNodeVisuals();
+        }
+
+        // --- Modals ---
+        const modal = document.getElementById('action-modal');
+        
+        function showEventModal() {
+            document.getElementById('modal-title').innerText = "❓ Unknown Event";
+            document.getElementById('modal-desc').innerText = "You find an abandoned supply cache rigged with a small trap.";
+            
+            const optionsDiv = document.getElementById('modal-options');
+            optionsDiv.innerHTML = '';
+            
+            const btn1 = document.createElement('button');
+            btn1.className = 'modal-btn';
+            btn1.innerText = "Carefully disarm (Gain 15 Gold)";
+            btn1.onclick = () => {
+                player.gold += 15;
+                log(`❓ Event: Disarmed trap. Gained 15 Gold.`, 'log-event');
+                closeModal();
+            };
+
+            const btn2 = document.createElement('button');
+            btn2.className = 'modal-btn';
+            btn2.innerText = "Smash it open (Lose 10% HP, Gain 2 Mats)";
+            btn2.onclick = () => {
+                applyDamage(10);
+                player.mats += 2;
+                log(`❓ Event: Smashed cache. Lost 10% HP, gained 2 Mats.`, 'log-event');
+                closeModal();
+                checkDeath();
+            };
+
+            optionsDiv.appendChild(btn1);
+            optionsDiv.appendChild(btn2);
+            modal.style.display = 'flex';
+        }
+
+        function showCampModal() {
+            document.getElementById('modal-title').innerText = "⛺ Safe Camp";
+            document.getElementById('modal-desc').innerText = "A quiet place to rest before the final battle.";
+            
+            const optionsDiv = document.getElementById('modal-options');
+            optionsDiv.innerHTML = '';
+            
+            const btn1 = document.createElement('button');
+            btn1.className = 'modal-btn';
+            btn1.innerText = "Rest (Recover 30% HP)";
+            btn1.onclick = () => {
+                player.hp = Math.min(100, player.hp + 30);
+                log(`⛺ Camp: Rested. Recovered HP to ${player.hp}%.`, 'log-reward');
+                closeModal();
+            };
+
+            const btn2 = document.createElement('button');
+            btn2.className = 'modal-btn';
+            btn2.innerText = "Scavenge (Gain 3 Mats)";
+            btn2.onclick = () => {
+                player.mats += 3;
+                log(`⛺ Camp: Scavenged. Gained 3 Materials.`, 'log-reward');
+                closeModal();
+            };
+
+            optionsDiv.appendChild(btn1);
+            optionsDiv.appendChild(btn2);
+            modal.style.display = 'flex';
+        }
+
+        function closeModal() {
+            modal.style.display = 'none';
+            document.getElementById('btn-extract').disabled = false;
+            updateHUD();
+        }
+
+        // --- Utils ---
+        function updateHUD() {
+            document.getElementById('val-hp').innerText = player.hp;
+            document.getElementById('val-gold').innerText = player.gold;
+            document.getElementById('val-mats').innerText = player.mats;
+        }
+
+        function log(msg, className) {
+            const panel = document.getElementById('log-panel');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${className}`;
+            entry.innerText = msg;
+            panel.appendChild(entry);
+            panel.scrollTop = panel.scrollHeight;
+        }
+
+        document.getElementById('btn-extract').addEventListener('click', () => {
+            log(`🚁 Extracted successfully! Secured all loot: ${player.gold} Gold, ${player.mats} Mats.`, 'log-reward');
+            endGame(true);
+        });
+
+        // Init
+        mapData = generateMap();
+        renderMap();
+        updateHUD();
+
+    </script>
+</body>
+</html>

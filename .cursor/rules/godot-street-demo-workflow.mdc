@@ -1,0 +1,20 @@
+---
+description: Godot 启动命令与改动 godot_street_demo 后需重启游戏
+alwaysApply: true
+---
+
+# Godot（本仓库）
+
+## 启动游戏（Windows）
+
+```powershell
+$godot = "C:\Users\xiewr\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.6.2-stable_win64.exe"
+$proj  = "c:\Users\xiewr\Documents\Wold\godot_street_demo"
+Start-Process -FilePath $godot -ArgumentList "--path", $proj
+```
+
+若 WinGet 升级后路径变化，以 `...\GodotEngine.GodotEngine_...\Godot_v*-stable_win64.exe` 为准。进编辑器时在 `--path` 前加 `-e`。
+
+## 改动后重启
+
+修改 **`godot_street_demo/`**（脚本、`.tscn`、资源、`project.godot`）后，已运行的游戏**不会**热更；助手应在合适时**再次执行上述启动**，或提醒用户**关掉旧窗口再运行**，以便看到改动。

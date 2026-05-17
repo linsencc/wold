@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>角色养成与合成演示 (Progression Demo)</title>
+    <style>
+        :root {
+            --bg-color: #1e1e2e;
+            --panel-bg: #282a36;
+            --text-color: #f8f8f2;
+            --primary: #bd93f9;
+            --success: #50fa7b;
+            --danger: #ff5555;
+            --border: #44475a;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            background-color: var(--panel-bg);
+            border-radius: 12px;
+            padding: 30px;
+            width: 100%;
+            max-width: 600px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+        }
+        h1, h2, h3 {
+            text-align: center;
+            margin-top: 0;
+            color: var(--primary);
+        }
+        .card-view {
+            background-color: var(--bg-color);
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 20px;
+            transition: all 0.3s;
+        }
+        .rarity-label {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 1.2em;
+            margin-bottom: 10px;
+        }
+        .r-n { background: #6272a4; color: white; }
+        .r-r { background: #8be9fd; color: #282a36; }
+        .r-sr { background: #f1fa8c; color: #282a36; }
+        .r-ssr { background: #ff79c6; color: white; }
+        .r-ur { background: #ffb86c; color: #282a36; box-shadow: 0 0 10px #ffb86c; }
+
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+            text-align: left;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 6px;
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+        button {
+            background-color: var(--border);
+            color: var(--text-color);
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        button:hover { background-color: #6272a4; }
+        button.action { background-color: var(--primary); color: #282a36; }
+        button.action:hover { background-color: #d6b3ff; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .inventory {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border);
+            text-align: center;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: var(--border);
+            border-radius: 5px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: var(--success);
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .unlock-msg {
+            color: var(--success);
+            font-size: 0.9em;
+            margin-top: 10px;
+            min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>养成与合成原型</h1>
+    
+    <div class="card-view" id="cardView">
+        <div class="rarity-label r-r" id="rarityLabel">R (Rare)</div>
+        <h2>白雪 (Shirayuki)</h2>
+        <div>Lv. <span id="levelDisplay">1</span> / <span id="maxLevelDisplay">40</span></div>
+        <div class="progress-bar"><div class="progress-fill" id="expFill"></div></div>
+        
+        <div class="stats">
+            <div>❤️ HP: <span id="hpVal">1000</span></div>
+            <div>⚔️ ATK: <span id="atkVal">100</span></div>
+            <div>🛡️ DEF: <span id="defVal">50</span></div>
+            <div>⚡ 战力: <span id="powerVal">1150</span></div>
+        </div>
+        <div class="unlock-msg" id="unlockMsg">基础立绘已解锁</div>
+    </div>
+
+    <div class="controls">
+        <div class="btn-group">
+            <button class="action" onclick="addExp()">消耗经验书 (升级)</button>
+        </div>
+        
+        <div class="inventory">
+            <h3>背包</h3>
+            <p>拥有同星级本体卡牌数量: <span id="dupesCount">0</span> / 5</p>
+            <div class="btn-group">
+                <button onclick="drawCard()">模拟抽卡 (获取本体)</button>
+                <button class="action" id="mergeBtn" onclick="synthesize()" disabled>5合1 升阶！</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const RARITIES = ['R', 'SR', 'SSR', 'UR'];
+    const MAX_LEVELS = [40, 60, 80, 100];
+    const MULTIPLIERS = [1.0, 1.5, 2.5, 4.0];
+    const UNLOCKS = [
+        "基础立绘已解锁",
+        "🔓 解锁: 新被动技能 & 聊天剧情 1",
+        "🔓 解锁: 差分立绘 (轻度战损) & 专属语音",
+        "🔓 解锁: 终极动态立绘 (全屏Cut-in) & 终章剧情!"
+    ];
+
+    let currentRarityIdx = 0;
+    let level = 1;
+    let exp = 0;
+    let dupes = 0;
+
+    function getBaseStats(lvl, rIdx) {
+        const mult = MULTIPLIERS[rIdx];
+        const hp = Math.floor((1000 + lvl * 100) * mult);
+        const atk = Math.floor((100 + lvl * 15) * mult);
+        const def = Math.floor((50 + lvl * 5) * mult);
+        return { hp, atk, def };
+    }
+
+    function updateUI() {
+        document.getElementById('levelDisplay').innerText = level;
+        document.getElementById('maxLevelDisplay').innerText = MAX_LEVELS[currentRarityIdx];
+        
+        const rarityNames = ['R (Rare)', 'SR (Super Rare)', 'SSR (Super Super Rare)', 'UR (Ultra Rare)'];
+        const rLabel = document.getElementById('rarityLabel');
+        rLabel.innerText = rarityNames[currentRarityIdx];
+        rLabel.className = 'rarity-label r-' + RARITIES[currentRarityIdx].toLowerCase();
+
+        const stats = getBaseStats(level, currentRarityIdx);
+        document.getElementById('hpVal').innerText = stats.hp;
+        document.getElementById('atkVal').innerText = stats.atk;
+        document.getElementById('defVal').innerText = stats.def;
+        document.getElementById('powerVal').innerText = stats.hp + stats.atk + stats.def;
+
+        document.getElementById('unlockMsg').innerText = UNLOCKS[currentRarityIdx];
+        
+        // Progress
+        const expNeeded = level * 100;
+        const fillPct = (exp / expNeeded) * 100;
+        document.getElementById('expFill').style.width = fillPct + '%';
+
+        // Dupes
+        document.getElementById('dupesCount').innerText = dupes;
+        document.getElementById('mergeBtn').disabled = (dupes < 5 || currentRarityIdx >= RARITIES.length - 1);
+    }
+
+    function addExp() {
+        if (level >= MAX_LEVELS[currentRarityIdx]) return alert('已达到当前星级等级上限，请先升阶！');
+        
+        const expNeeded = level * 100;
+        exp += 150; // Add fixed exp per click
+        
+        while(exp >= expNeeded && level < MAX_LEVELS[currentRarityIdx]) {
+            exp -= expNeeded;
+            level++;
+        }
+        
+        if (level >= MAX_LEVELS[currentRarityIdx]) {
+            level = MAX_LEVELS[currentRarityIdx];
+            exp = 0;
+        }
+        updateUI();
+    }
+
+    function drawCard() {
+        if (currentRarityIdx >= RARITIES.length - 1) {
+            return alert('已达到最高星级 (UR)，多余卡牌将自动转化为分解材料！');
+        }
+        if (dupes < 5) {
+            dupes++;
+            updateUI();
+        } else {
+            alert('同星级本体卡已满5张，可以升阶了！');
+        }
+    }
+
+    function synthesize() {
+        if (dupes >= 5 && currentRarityIdx < RARITIES.length - 1) {
+            dupes -= 5;
+            currentRarityIdx++;
+            
+            // Add some animation effect
+            const card = document.getElementById('cardView');
+            card.style.transform = 'scale(1.05)';
+            card.style.boxShadow = '0 0 20px ' + (currentRarityIdx === 3 ? '#ffb86c' : '#ff79c6');
+            setTimeout(() => {
+                card.style.transform = 'scale(1)';
+                card.style.boxShadow = 'none';
+            }, 300);
+
+            updateUI();
+        }
+    }
+
+    // Init
+    updateUI();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Combat Module Demo</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1e1e24;
+            color: #fff;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            text-align: center;
+            color: #ff6b6b;
+        }
+        .battlefield {
+            display: flex;
+            justify-content: space-between;
+            width: 800px;
+            background-color: #2b2b36;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+            position: relative;
+        }
+        .team {
+            display: grid;
+            grid-template-columns: repeat(3, 80px);
+            grid-template-rows: repeat(3, 80px);
+            gap: 10px;
+        }
+        .team.enemy {
+            direction: rtl; /* Flip grid for enemy side */
+        }
+        .cell {
+            background-color: #3f3f4e;
+            border: 2px dashed #555;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        .character {
+            width: 70px;
+            height: 70px;
+            border-radius: 5px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+            font-weight: bold;
+            position: absolute;
+            transition: transform 0.1s;
+        }
+        .character.player-char {
+            background-color: #4ecdc4;
+            color: #000;
+        }
+        .character.enemy-char {
+            background-color: #ff6b6b;
+            color: #000;
+        }
+        .hp-bar-container {
+            width: 90%;
+            height: 6px;
+            background-color: #000;
+            margin-top: 4px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .hp-bar {
+            height: 100%;
+            background-color: #2ecc71;
+            width: 100%;
+            transition: width 0.2s;
+        }
+        .mp-bar-container {
+            width: 90%;
+            height: 4px;
+            background-color: #000;
+            margin-top: 2px;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .mp-bar {
+            height: 100%;
+            background-color: #f1c40f;
+            width: 0%;
+            transition: width 0.2s;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #4ecdc4;
+            color: #1e1e24;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        button:hover {
+            background-color: #45b7d1;
+        }
+        button:disabled {
+            background-color: #555;
+            color: #888;
+            cursor: not-allowed;
+        }
+        .commander-skills {
+            display: flex;
+            gap: 10px;
+            background-color: #2b2b36;
+            padding: 15px;
+            border-radius: 10px;
+        }
+        .skill-btn {
+            background-color: #9b59b6;
+            color: white;
+        }
+        .skill-btn:hover {
+            background-color: #8e44ad;
+        }
+        .log {
+            width: 800px;
+            height: 150px;
+            background-color: #111;
+            color: #0f0;
+            font-family: monospace;
+            padding: 10px;
+            overflow-y: auto;
+            border-radius: 5px;
+            border: 1px solid #333;
+        }
+        
+        /* Animations */
+        @keyframes attack-right {
+            0% { transform: translateX(0); }
+            50% { transform: translateX(20px); }
+            100% { transform: translateX(0); }
+        }
+        @keyframes attack-left {
+            0% { transform: translateX(0); }
+            50% { transform: translateX(-20px); }
+            100% { transform: translateX(0); }
+        }
+        @keyframes damage-shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+        @keyframes cut-in {
+            0% { opacity: 0; transform: scale(0.8) translate(-50%, -50%); }
+            10% { opacity: 1; transform: scale(1.1) translate(-50%, -50%); }
+            90% { opacity: 1; transform: scale(1) translate(-50%, -50%); }
+            100% { opacity: 0; transform: scale(1.2) translate(-50%, -50%); }
+        }
+
+        .anim-attack-player { animation: attack-right 0.2s ease-in-out; }
+        .anim-attack-enemy { animation: attack-left 0.2s ease-in-out; }
+        .anim-damage { animation: damage-shake 0.2s ease-in-out; }
+        
+        .cut-in-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8);
+            color: #f1c40f;
+            font-size: 40px;
+            font-weight: bold;
+            font-style: italic;
+            padding: 20px 40px;
+            border: 4px solid #f1c40f;
+            border-radius: 10px;
+            z-index: 100;
+            pointer-events: none;
+            opacity: 0;
+            text-shadow: 0 0 10px #f1c40f;
+        }
+        .anim-cut-in { animation: cut-in 1.5s ease-in-out forwards; }
+        
+        .damage-text {
+            position: absolute;
+            color: white;
+            font-weight: bold;
+            font-size: 16px;
+            text-shadow: 1px 1px 2px black;
+            pointer-events: none;
+            z-index: 50;
+            animation: float-up 1s ease-out forwards;
+        }
+        .damage-text.crit { color: #f1c40f; font-size: 20px; }
+        .damage-text.heal { color: #2ecc71; }
+        @keyframes float-up {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-30px); }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Combat Module Demo</h1>
+    
+    <div class="battlefield" id="battlefield">
+        <div class="team player" id="player-team">
+            <!-- 3x3 Grid (9 cells) -->
+            <div class="cell" id="p-0-0"></div><div class="cell" id="p-0-1"></div><div class="cell" id="p-0-2"></div>
+            <div class="cell" id="p-1-0"></div><div class="cell" id="p-1-1"></div><div class="cell" id="p-1-2"></div>
+            <div class="cell" id="p-2-0"></div><div class="cell" id="p-2-1"></div><div class="cell" id="p-2-2"></div>
+        </div>
+        
+        <div class="cut-in-overlay" id="cut-in-display">ULTIMATE SKILL!</div>
+
+        <div class="team enemy" id="enemy-team">
+            <!-- 3x3 Grid (9 cells) -->
+            <div class="cell" id="e-0-0"></div><div class="cell" id="e-0-1"></div><div class="cell" id="e-0-2"></div>
+            <div class="cell" id="e-1-0"></div><div class="cell" id="e-1-1"></div><div class="cell" id="e-1-2"></div>
+            <div class="cell" id="e-2-0"></div><div class="cell" id="e-2-1"></div><div class="cell" id="e-2-2"></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button id="btn-start" onclick="startBattle()">Start Auto-Battle</button>
+        <button id="btn-pause" onclick="pauseBattle()" disabled>Pause</button>
+        <button id="btn-reset" onclick="initBattle()">Reset</button>
+    </div>
+
+    <div class="commander-skills">
+        <span style="line-height: 40px; font-weight: bold;">Commander Skills:</span>
+        <button class="skill-btn" onclick="useSkill('heal')">Group Heal (CD: 5s)</button>
+        <button class="skill-btn" onclick="useSkill('charge')">Emergency Charge (CD: 8s)</button>
+    </div>
+
+    <div class="log" id="battle-log"></div>
+
+    <script>
+        // --- Game Data & State ---
+        class Character {
+            constructor(id, name, isPlayer, row, col, hp, atk, def, aspd) {
+                this.id = id;
+                this.name = name;
+                this.isPlayer = isPlayer;
+                this.row = row;
+                this.col = col;
+                this.maxHp = hp;
+                this.hp = hp;
+                this.atk = atk;
+                this.def = def;
+                this.aspd = aspd; // Attacks per second
+                this.mp = 0;
+                this.maxMp = 100;
+                this.lastAttackTime = 0;
+                this.dead = false;
+            }
+        }
+
+        let entities = [];
+        let battleRunning = false;
+        let lastFrameTime = 0;
+        let animationFrameId;
+
+        // Skill cooldowns
+        let skills = {
+            heal: { lastUsed: 0, cd: 5000 },
+            charge: { lastUsed: 0, cd: 8000 }
+        };
+
+        function log(msg) {
+            const logEl = document.getElementById('battle-log');
+            logEl.innerHTML += `> ${msg}<br>`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function initBattle() {
+            cancelAnimationFrame(animationFrameId);
+            battleRunning = false;
+            document.getElementById('btn-start').disabled = false;
+            document.getElementById('btn-pause').disabled = true;
+            document.getElementById('battle-log').innerHTML = '';
+            
+            // Clear grid
+            document.querySelectorAll('.cell').forEach(c => c.innerHTML = '');
+
+            // Setup entities
+            // Player: Tank front (col 2), DPS back (col 0)
+            entities = [
+                new Character('p1', 'Tank (P)', true, 1, 2, 500, 20, 10, 0.8),
+                new Character('p2', 'DPS (P)', true, 0, 0, 200, 60, 5, 1.5),
+                new Character('p3', 'Supp (P)', true, 2, 0, 250, 30, 5, 1.0),
+                
+                // Enemy: Boss front (col 2), Minion back (col 0)
+                new Character('e1', 'Boss (E)', false, 1, 2, 800, 40, 15, 0.6),
+                new Character('e2', 'Minion (E)', false, 0, 0, 150, 25, 2, 1.2),
+                new Character('e3', 'Minion (E)', false, 2, 0, 150, 25, 2, 1.2)
+            ];
+
+            renderEntities();
+            log("Battle initialized. Ready.");
+        }
+
+        function renderEntities() {
+            entities.forEach(ent => {
+                if(ent.dead) return;
+                
+                const prefix = ent.isPlayer ? 'p' : 'e';
+                const cellId = `${prefix}-${ent.row}-${ent.col}`;
+                const cell = document.getElementById(cellId);
+                
+                if(!document.getElementById(ent.id)) {
+                    cell.innerHTML = `
+                        <div class="character ${ent.isPlayer ? 'player-char' : 'enemy-char'}" id="${ent.id}">
+                            ${ent.name}
+                            <div class="hp-bar-container"><div class="hp-bar" id="hp-${ent.id}"></div></div>
+                            <div class="mp-bar-container"><div class="mp-bar" id="mp-${ent.id}"></div></div>
+                        </div>
+                    `;
+                }
+                updateBars(ent);
+            });
+        }
+
+        function updateBars(ent) {
+            if(ent.dead) return;
+            const hpPct = Math.max(0, (ent.hp / ent.maxHp) * 100);
+            const mpPct = Math.min(100, (ent.mp / ent.maxMp) * 100);
+            document.getElementById(`hp-${ent.id}`).style.width = `${hpPct}%`;
+            document.getElementById(`mp-${ent.id}`).style.width = `${mpPct}%`;
+        }
+
+        function showDamageText(targetId, amount, type="normal") {
+            const targetEl = document.getElementById(targetId);
+            if(!targetEl) return;
+            
+            const text = document.createElement('div');
+            text.className = `damage-text ${type}`;
+            text.innerText = type === 'heal' ? `+${amount}` : `-${amount}`;
+            
+            // Random jitter
+            const offsetX = (Math.random() - 0.5) * 40;
+            text.style.left = `calc(50% + ${offsetX}px)`;
+            text.style.top = '10px';
+            
+            targetEl.appendChild(text);
+            setTimeout(() => text.remove(), 1000);
+        }
+
+        function triggerCutIn(name) {
+            const cutIn = document.getElementById('cut-in-display');
+            cutIn.innerText = `${name} - ULTIMATE!`;
+            cutIn.classList.remove('anim-cut-in');
+            void cutIn.offsetWidth; // trigger reflow
+            cutIn.classList.add('anim-cut-in');
+        }
+
+        function startBattle() {
+            if(battleRunning) return;
+            battleRunning = true;
+            document.getElementById('btn-start').disabled = true;
+            document.getElementById('btn-pause').disabled = false;
+            lastFrameTime = performance.now();
+            log("Battle started!");
+            gameLoop(lastFrameTime);
+        }
+
+        function pauseBattle() {
+            battleRunning = false;
+            document.getElementById('btn-start').disabled = false;
+            document.getElementById('btn-pause').disabled = true;
+            log("Battle paused.");
+        }
+
+        function getTarget(attacker) {
+            // Simple targeting: find closest alive enemy in opposite team
+            const enemies = entities.filter(e => e.isPlayer !== attacker.isPlayer && !e.dead);
+            if(enemies.length === 0) return null;
+            
+            // Prioritize front row (col 2 is front for both due to CSS rtl trick)
+            enemies.sort((a, b) => b.col - a.col);
+            return enemies[0];
+        }
+
+        function applyDamage(attacker, target, damageMult = 1.0, isUlt = false) {
+            let dmg = Math.max(1, (attacker.atk * damageMult) - target.def);
+            
+            // Crit logic (20% chance)
+            let isCrit = Math.random() < 0.2;
+            if(isCrit) dmg = Math.floor(dmg * 1.5);
+            else dmg = Math.floor(dmg);
+
+            target.hp -= dmg;
+            
+            // Visuals
+            const attackerEl = document.getElementById(attacker.id);
+            const targetEl = document.getElementById(target.id);
+            
+            if(attackerEl) {
+                attackerEl.classList.remove('anim-attack-player', 'anim-attack-enemy');
+                void attackerEl.offsetWidth;
+                attackerEl.classList.add(attacker.isPlayer ? 'anim-attack-player' : 'anim-attack-enemy');
+            }
+            
+            if(targetEl) {
+                targetEl.classList.remove('anim-damage');
+                void targetEl.offsetWidth;
+                targetEl.classList.add('anim-damage');
+                showDamageText(target.id, dmg, isCrit ? 'crit' : 'normal');
+            }
+
+            log(`${attacker.name} hits ${target.name} for ${dmg} dmg! ${isCrit?'(CRIT)':''} ${isUlt?'(ULT)':''}`);
+
+            // MP gain
+            if(!isUlt) attacker.mp = Math.min(attacker.maxMp, attacker.mp + 10);
+            target.mp = Math.min(target.maxMp, target.mp + 5);
+
+            if(target.hp <= 0) {
+                target.dead = true;
+                target.hp = 0;
+                log(`${target.name} died!`);
+                attacker.mp = Math.min(attacker.maxMp, attacker.mp + 20);
+                if(targetEl) targetEl.remove();
+            }
+
+            updateBars(attacker);
+            updateBars(target);
+        }
+
+        function gameLoop(timestamp) {
+            if(!battleRunning) return;
+            
+            const dt = timestamp - lastFrameTime;
+            
+            entities.forEach(ent => {
+                if(ent.dead) return;
+
+                // Check Ultimate
+                if(ent.mp >= ent.maxMp) {
+                    ent.mp = 0;
+                    const target = getTarget(ent);
+                    if(target) {
+                        triggerCutIn(ent.name);
+                        applyDamage(ent, target, 2.5, true); // Ult does 2.5x dmg
+                        ent.lastAttackTime = timestamp; // Reset swing timer
+                    }
+                }
+
+                // Check Basic Attack
+                const attackInterval = 1000 / ent.aspd;
+                if(timestamp - ent.lastAttackTime >= attackInterval) {
+                    const target = getTarget(ent);
+                    if(target) {
+                        applyDamage(ent, target);
+                        ent.lastAttackTime = timestamp;
+                    }
+                }
+            });
+
+            // Check Win/Loss
+            const playersAlive = entities.filter(e => e.isPlayer && !e.dead).length;
+            const enemiesAlive = entities.filter(e => !e.isPlayer && !e.dead).length;
+
+            if(playersAlive === 0) {
+                log("DEFEAT! All player characters died.");
+                pauseBattle();
+                return;
+            }
+            if(enemiesAlive === 0) {
+                log("VICTORY! All enemies defeated.");
+                pauseBattle();
+                return;
+            }
+
+            lastFrameTime = timestamp;
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Commander Skills
+        function useSkill(type) {
+            const now = performance.now();
+            if(now - skills[type].lastUsed < skills[type].cd) {
+                log(`Skill on Cooldown!`);
+                return;
+            }
+
+            if(type === 'heal') {
+                entities.filter(e => e.isPlayer && !e.dead).forEach(e => {
+                    const healAmt = 100;
+                    e.hp = Math.min(e.maxHp, e.hp + healAmt);
+                    showDamageText(e.id, healAmt, 'heal');
+                    updateBars(e);
+                });
+                log("Commander used Group Heal!");
+            } else if (type === 'charge') {
+                const alivePlayers = entities.filter(e => e.isPlayer && !e.dead);
+                if(alivePlayers.length > 0) {
+                    // Give to highest ATK
+                    alivePlayers.sort((a,b) => b.atk - a.atk);
+                    const target = alivePlayers[0];
+                    target.mp = Math.min(target.maxMp, target.mp + 50);
+                    showDamageText(target.id, "MP+50", 'heal');
+                    updateBars(target);
+                    log(`Commander used Emergency Charge on ${target.name}!`);
+                }
+            }
+            
+            skills[type].lastUsed = now;
+        }
+
+        // Init on load
+        window.onload = initBattle;
+    </script>
+</body>
+</html>

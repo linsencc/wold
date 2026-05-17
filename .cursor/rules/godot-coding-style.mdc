@@ -1,0 +1,148 @@
+---
+description: Godot 4 / GDScript 编码规范，修改 godot_street_demo 下的 .gd .tscn .tres 时务必遵守，避免反复出现的低级 bug。
+globs:
+  - godot_street_demo/**/*.gd
+  - godot_street_demo/**/*.tscn
+  - godot_street_demo/**/*.tres
+alwaysApply: false
+---
+
+# GDScript / Godot 4 编码规范（吃过的亏，别再犯）
+
+## 1. Dictionary 访问：禁止点语法读取
+
+❌ **不要**
+
+```gdscript
+node_data.id              # node_data 是 Dictionary
+return node.children      # 同上
+```
+
+只要 key 不存在就崩。
+
+✅ **要**
+
+```gdscript
+node_data.get("id", -1)
+node_data["id"]           # 仅在确定 key 一定存在时
+```
+
+写入字段可以用 `node_data["x"] = 1`。**只读用 `.get()` 带默认值**。
+
+> 例外：当字典是同一个函数内构造、字段确定时，可以用 `dict.field` 写入。但跨函数传递的字典必须 `.get()` 读取。
+
+## 2. 动态创建 Control / Label 时，theme override 不能赋值字典
+
+❌
+
+```gdscript
+var lbl := Label.new()
+lbl.theme_override_font_sizes = {"font_size": 16}      # ← 报错
+lbl.theme_override_constants  = {"separation": 6}      # ← 报错
+```
+
+✅
+
+```gdscript
+lbl.add_theme_font_size_override("font_size", 16)
+lbl.add_theme_constant_override("separation", 6)
+lbl.add_theme_color_override("font_color", Color.RED)
+lbl.add_theme_stylebox_override("normal", style)
+```
+
+> `.tscn` 里的 `theme_override_font_sizes/font_size = 16` 是序列化语法，**只对 .tscn 有效**，GDScript 中不能这么写。
+
+## 3. 自定义场景的 init() 必须晚于 _ready()
+
+`@onready var x = $Foo` 在 `_ready()` 之前是 `null`。如果你写了 `init(data)` 用于外部传参，**不要**在 `init()` 里访问 `@onready` 节点：
+
+❌
+
+```gdscript
+func init(data):
+    node_data = data
+    icon_label.text = "..."   # ← icon_label 还是 null
+```
+
+✅ 两种写法二选一：
+
+```gdscript
+# 方案 1：init 只存数据，_ready 中刷新
+func init(data):
+    node_data = data
+func _ready():
+    if not node_data.is_empty():
+        _refresh()
+
+# 方案 2：用 @export + 在编辑器配好节点路径，让框架自动初始化
+```
+
+## 4. 自定义 Resource 的 .tres 必须显式 script
+
+❌（Godot 4 headless 加载会失败）
+
+```
+[gd_resource type="SkillData" load_steps=2 format=3]
+[resource]
+id = &"holy_slash"
+```
+
+✅
+
+```
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://resources/SkillData.gd" id="s"]
+[resource]
+script = ExtResource("s")
+id = &"holy_slash"
+```
+
+子资源同理：
+
+```
+[sub_resource type="Resource" id="e1"]
+script = ExtResource("script_skilleffect")
+type = &"damage"
+```
+
+## 5. Color 在 .tres 中必须 4 个参数
+
+❌ `icon_color = Color(1, 0.5, 0.2)`
+✅ `icon_color = Color(1, 0.5, 0.2, 1)`
+
+GDScript 源码里 `Color(1, 0.5, 0.2)` 合法（构造器重载），但 .tres 解析器不接受。
+
+## 6. mouse_filter：父容器和装饰子节点都要设 PASS
+
+**规则：凡是不需要自己处理点击的节点，一律设 `mouse_filter = 2`（PASS）。**
+
+常见陷阱：
+
+- 父 `Control` 容器默认 `STOP`，子节点的 `_gui_input` 永远不触发 → 容器设 `PASS`
+- `ColorRect`、`Label`、`TextureRect` 等装饰节点默认 `STOP`，覆盖在按钮/Control 上面会**拦截点击** → 统一设 `mouse_filter = 2`
+- 只有**真正要处理点击的节点**才保持默认 `STOP` 或显式 `STOP`
+
+```gdscript
+# .tscn 里（推荐，最直观）
+mouse_filter = 2
+
+# .gd 里
+node.mouse_filter = Control.MOUSE_FILTER_PASS
+```
+
+经验：一个 `Control` 点击没响应，90% 是某个子节点（ColorRect/Label）盖在上面吃掉了事件。
+
+## 7. 跨系统通信走 EventBus
+
+`systems/` 下的脚本**禁止**直接引用 `scenes/` 节点。需要通知 UI 时一律 `EventBus.signal_x.emit(...)`。
+
+## 8. 修改后必须验证
+
+任何 .gd / .tscn / .tres 改动后，使用 `verify.ps1` 一键验证：
+
+```powershell
+cd godot_street_demo
+./verify.ps1
+```
+
+包含：脚本静态检查 + 资源加载 + 场景冒烟测试 + 单测。**全绿**才算完成。

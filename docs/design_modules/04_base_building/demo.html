@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base Building Demo</title>
+    <style>
+        :root {
+            --bg-color: #1e1e2e;
+            --panel-bg: #2a2a3b;
+            --text-main: #cdd6f4;
+            --text-muted: #a6adc8;
+            --accent: #cba6f7;
+            --gold: #f9e2af;
+            --material: #a6e3a1;
+            --stardust: #89b4fa;
+            --border: #45475a;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: var(--accent);
+            margin-bottom: 10px;
+        }
+
+        .dashboard {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+            background: var(--panel-bg);
+            padding: 15px 30px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .resource {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 100px;
+        }
+
+        .resource-value {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+
+        .gold { color: var(--gold); }
+        .material { color: var(--material); }
+        .stardust { color: var(--stardust); }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            max-width: 900px;
+            width: 100%;
+        }
+
+        .facility {
+            background: var(--panel-bg);
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .facility:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+        }
+
+        .facility h2 {
+            margin: 0 0 10px 0;
+            font-size: 18px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .level {
+            color: var(--accent);
+            font-size: 14px;
+            background: rgba(203, 166, 247, 0.1);
+            padding: 2px 8px;
+            border-radius: 12px;
+        }
+
+        .desc {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 15px;
+            flex-grow: 1;
+        }
+
+        .stats {
+            font-size: 13px;
+            margin-bottom: 15px;
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 6px;
+        }
+
+        .action-btn {
+            background: var(--accent);
+            color: #11111b;
+            border: none;
+            padding: 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .action-btn:hover:not(:disabled) {
+            opacity: 0.9;
+        }
+
+        .action-btn:disabled {
+            background: var(--border);
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+
+        .cost {
+            font-size: 12px;
+            text-align: center;
+            margin-top: 5px;
+            color: var(--text-muted);
+        }
+
+        .log {
+            margin-top: 30px;
+            background: var(--panel-bg);
+            width: 100%;
+            max-width: 900px;
+            height: 150px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            padding: 15px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            padding-bottom: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Hideout Base Construction</h1>
+    
+    <div class="dashboard">
+        <div class="resource">
+            <span>Gold</span>
+            <span class="resource-value gold" id="res-gold">0</span>
+        </div>
+        <div class="resource">
+            <span>Materials</span>
+            <span class="resource-value material" id="res-material">0</span>
+        </div>
+        <div class="resource">
+            <span>Stardust</span>
+            <span class="resource-value stardust" id="res-stardust">0</span>
+        </div>
+    </div>
+
+    <div class="grid" id="facilities-grid">
+        <!-- Generated by JS -->
+    </div>
+
+    <div class="log" id="game-log">
+        <div class="log-entry">System initialized. Welcome to the Hideout.</div>
+    </div>
+
+    <script>
+        // Game State
+        const state = {
+            resources: {
+                gold: 500,
+                material: 100,
+                stardust: 0
+            },
+            facilities: {
+                commandCenter: {
+                    id: 'commandCenter',
+                    name: '天空城中枢 (Command Center)',
+                    level: 1,
+                    maxLevel: 5,
+                    desc: 'Core engine. Determines max level of other facilities.',
+                    getStats: (lv) => `Max Facility Level: ${lv}`,
+                    getCost: (lv) => ({ gold: lv * 500, material: lv * 200 }),
+                    onUpgrade: () => {}
+                },
+                expedition: {
+                    id: 'expedition',
+                    name: '远征营地 (Expedition Camp)',
+                    level: 1,
+                    maxLevel: 5,
+                    desc: 'Generates Gold and Materials over time.',
+                    getStats: (lv) => `Produces ${lv * 10} Gold & ${lv * 2} Mat / sec`,
+                    getCost: (lv) => ({ gold: lv * 300, material: lv * 100 }),
+                    onUpgrade: () => {}
+                },
+                portal: {
+                    id: 'portal',
+                    name: '异界之门 (Summoning Portal)',
+                    level: 0,
+                    maxLevel: 5,
+                    desc: 'Recruit new characters. Higher levels reduce cost.',
+                    getStats: (lv) => lv === 0 ? 'Not built' : `Summon Cost: -${(lv-1)*5}%`,
+                    getCost: (lv) => ({ gold: (lv+1) * 400, material: (lv+1) * 150 }),
+                    onUpgrade: () => {}
+                },
+                medical: {
+                    id: 'medical',
+                    name: '复苏之泉 (Medical Bay)',
+                    level: 0,
+                    maxLevel: 3,
+                    desc: 'Heals wounded characters.',
+                    getStats: (lv) => lv === 0 ? 'Not built' : `Healing Slots: ${lv + 1}`,
+                    getCost: (lv) => ({ gold: (lv+1) * 200, material: (lv+1) * 300 }),
+                    onUpgrade: () => {}
+                },
+                forge: {
+                    id: 'forge',
+                    name: '炼金工坊 (The Forge)',
+                    level: 0,
+                    maxLevel: 3,
+                    desc: 'Card synthesis and gear rerolling.',
+                    getStats: (lv) => lv === 0 ? 'Not built' : `Mutation Chance: ${lv * 5}%`,
+                    getCost: (lv) => ({ gold: (lv+1) * 600, material: (lv+1) * 200 }),
+                    onUpgrade: () => {}
+                }
+            }
+        };
+
+        // UI Elements
+        const elGold = document.getElementById('res-gold');
+        const elMaterial = document.getElementById('res-material');
+        const elStardust = document.getElementById('res-stardust');
+        const elGrid = document.getElementById('facilities-grid');
+        const elLog = document.getElementById('game-log');
+
+        function log(msg) {
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            const time = new Date().toLocaleTimeString();
+            entry.innerText = `[${time}] ${msg}`;
+            elLog.prepend(entry);
+        }
+
+        function updateResourcesUI() {
+            elGold.innerText = Math.floor(state.resources.gold);
+            elMaterial.innerText = Math.floor(state.resources.material);
+            elStardust.innerText = Math.floor(state.resources.stardust);
+        }
+
+        function canAfford(cost) {
+            return state.resources.gold >= (cost.gold || 0) && 
+                   state.resources.material >= (cost.material || 0);
+        }
+
+        function deductCost(cost) {
+            if (cost.gold) state.resources.gold -= cost.gold;
+            if (cost.material) state.resources.material -= cost.material;
+            updateResourcesUI();
+        }
+
+        function upgradeFacility(id) {
+            const fac = state.facilities[id];
+            
+            // Check Command Center limit
+            if (id !== 'commandCenter' && fac.level >= state.facilities.commandCenter.level) {
+                log(`Cannot upgrade ${fac.name}. Command Center level too low.`);
+                return;
+            }
+
+            if (fac.level >= fac.maxLevel) return;
+
+            const cost = fac.getCost(fac.level);
+            if (canAfford(cost)) {
+                deductCost(cost);
+                fac.level++;
+                log(`Upgraded ${fac.name} to Level ${fac.level}!`);
+                renderFacilities();
+            } else {
+                log(`Not enough resources to upgrade ${fac.name}.`);
+            }
+        }
+
+        function renderFacilities() {
+            elGrid.innerHTML = '';
+            const maxCCLevel = state.facilities.commandCenter.level;
+
+            for (const key in state.facilities) {
+                const fac = state.facilities[key];
+                const cost = fac.getCost(fac.level);
+                const isMax = fac.level >= fac.maxLevel;
+                const isLockedByCC = key !== 'commandCenter' && fac.level >= maxCCLevel;
+                const affordable = canAfford(cost);
+                
+                let btnText = fac.level === 0 ? 'Build' : 'Upgrade';
+                if (isMax) btnText = 'Max Level';
+                else if (isLockedByCC) btnText = 'Requires CC Upgrade';
+
+                const disabled = isMax || isLockedByCC || !affordable;
+
+                const card = document.createElement('div');
+                card.className = 'facility';
+                card.innerHTML = `
+                    <h2>${fac.name} <span class="level">Lv.${fac.level}</span></h2>
+                    <div class="desc">${fac.desc}</div>
+                    <div class="stats">${fac.getStats(fac.level)}</div>
+                    <button class="action-btn" ${disabled ? 'disabled' : ''} onclick="upgradeFacility('${key}')">
+                        ${btnText}
+                    </button>
+                    ${!isMax ? `<div class="cost">${cost.gold} Gold | ${cost.material} Mat</div>` : '<div class="cost">-</div>'}
+                `;
+                elGrid.appendChild(card);
+            }
+        }
+
+        // Game Loop (Resource Generation)
+        setInterval(() => {
+            const expLevel = state.facilities.expedition.level;
+            if (expLevel > 0) {
+                state.resources.gold += (expLevel * 10) / 10; // 10 ticks per second
+                state.resources.material += (expLevel * 2) / 10;
+                updateResourcesUI();
+                
+                // Re-render buttons if affordability changes
+                // Optimization: Only re-render if we cross a threshold, but for demo this is fine
+                if (Math.random() < 0.1) renderFacilities(); 
+            }
+        }, 100);
+
+        // Initial Render
+        updateResourcesUI();
+        renderFacilities();
+    </script>
+</body>
+</html>
